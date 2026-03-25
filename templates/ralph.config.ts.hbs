@@ -1,0 +1,51 @@
+import { defineConfig } from 'ralph-wiggum';
+
+export default defineConfig({
+  packageManager: '{{packageManager}}',
+
+  ports: {
+    web: {{ports.web}},
+    api: {{ports.api}},
+  },
+
+  commands: {
+    dev: '{{commands.dev}}',
+    test: '{{commands.test}}',
+    typecheck: '{{commands.typecheck}}',
+{{#if commands.lint}}
+    lint: '{{commands.lint}}',
+{{/if}}
+{{#if commands.build}}
+    build: '{{commands.build}}',
+{{/if}}
+  },
+
+  healthCheck: {
+    endpoint: '{{healthCheck.endpoint}}',
+  },
+
+{{#if infrastructure}}
+  infrastructure: {
+{{#if infrastructure.preset}}
+    preset: '{{infrastructure.preset}}',
+{{/if}}
+{{#if infrastructure.startCommand}}
+    startCommand: '{{infrastructure.startCommand}}',
+{{/if}}
+{{#if infrastructure.stopCommand}}
+    stopCommand: '{{infrastructure.stopCommand}}',
+{{/if}}
+  },
+{{/if}}
+
+{{#if qa}}
+  qa: {
+    seedEndpoint: '{{qa.seedEndpoint}}',
+    defaultScenario: '{{qa.defaultScenario}}',
+  },
+{{else}}
+  qa: false,
+{{/if}}
+
+  taskProvider: '{{taskProvider}}',
+});

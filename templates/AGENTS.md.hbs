@@ -1,0 +1,36 @@
+# AGENTS.md — Operational Learnings
+
+This file captures operational knowledge discovered during autonomous development.
+It is read by all Ralph phases at the start of each iteration.
+
+**Rules:**
+- Append new learnings — never delete entries unless they are confirmed wrong.
+- Keep entries concise and actionable (1-3 lines each).
+- Group by category. Add new categories as needed.
+- Include the bead ID that discovered the learning.
+
+---
+
+## Build & Tooling
+
+<!-- Example: [bead-abc] `{{commands.typecheck}}` must pass before implementation starts -->
+
+## Database & Migrations
+
+<!-- Example: [bead-xyz] Migrations must run before seeding -->
+
+## Testing Patterns
+
+<!-- Example: [bead-def] Component X needs special selector handling -->
+
+## Component Behaviors
+
+<!-- Example: [bead-ghi] File-based routes require restart after adding new files -->
+
+## QA Harness Quirks
+
+<!-- Example: [bead-jkl] `waitForLoadState("networkidle")` times out on pages with polling — use `waitForText` instead -->
+
+## Gotchas & Workarounds
+
+<!-- Example: [bead-mno] RLS policies block unauthenticated reads — always seed with auth context -->

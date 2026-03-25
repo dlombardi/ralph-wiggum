@@ -1,0 +1,287 @@
+# Ralph Wiggum - Phase 2: Implementation
+
+**Bead:** $BEAD_ID
+**Purpose:** Execute implementation plan and create QA checklist
+
+## Get Bearings (ALWAYS DO FIRST)
+
+1. Run: `pwd`
+2. Run: `git status && git log --oneline -5`
+3. Run: `cat {{paths.artifacts}}/$BEAD_ID/state.json`
+4. Run: `cat {{paths.artifacts}}/$BEAD_ID/handoff.yaml`
+5. Read `AGENTS.md` if it exists — it contains operational learnings from prior iterations
+
+**CRITICAL: Don't assume code or features are not implemented.** Always search the codebase before creating new implementations. Use `Grep` and `Glob` to verify that the functionality you're about to build doesn't already exist. Extend existing patterns — never duplicate.
+
+## Fix Mode Detection (CHECK BEFORE IMPLEMENTATION)
+
+Check if this is a fix iteration after Phase 3 failure:
+
+```bash
+if [[ -f "{{paths.artifacts}}/$BEAD_ID/qa-report.json" ]]; then
+  echo "=== FIX MODE: Phase 3 previously failed ==="
+  cat {{paths.artifacts}}/$BEAD_ID/summary.md
+  cat {{paths.artifacts}}/$BEAD_ID/qa-report.json | jq '.failed_checks'
+fi
+```
+
+**If qa-report.json EXISTS:** This is FIX MODE. Follow these rules:
+1. Read `summary.md` and `qa-report.json` to understand what failed
+2. **FIRST:** Classify the failure type (see Failure Classification below)
+3. Focus ONLY on fixing the specific failures identified
+4. Do NOT recreate qa-checklist.json UNLESS classification is SELECTOR_MISMATCH
+5. Do NOT re-implement features that are working
+6. Apply any pending database migrations if that was a failure cause
+7. Update UI text/terminology if that was a failure cause
+
+**If qa-report.json DOES NOT EXIST:** This is normal implementation mode. Continue below.
+
+---
+
+## Failure Classification (FIX MODE ONLY)
+
+When in FIX MODE, classify the failure type BEFORE attempting fixes:
+
+```bash
+echo "=== Classifying Failure Type ==="
+TOTAL=$(jq '.results | length' {{paths.artifacts}}/$BEAD_ID/qa-report.json)
+FAILED=$(jq '[.results[] | select(.status == "failed")] | length' {{paths.artifacts}}/$BEAD_ID/qa-report.json)
+EARLY_FAILURES=$(jq '[.results[] | select(.status == "failed" and .actions_executed < 5)] | length' {{paths.artifacts}}/$BEAD_ID/qa-report.json)
+
+echo "Total checks: $TOTAL"
+echo "Failed checks: $FAILED"
+echo "Early failures (actions_executed < 5): $EARLY_FAILURES"
+
+if [[ $FAILED -gt 0 ]]; then
+  RATIO=$((EARLY_FAILURES * 100 / FAILED))
+  if [[ $RATIO -gt 70 ]]; then
+    echo "CLASSIFICATION: SELECTOR_MISMATCH"
+    echo "Action: Regenerate qa-checklist.json with correct selectors."
+  else
+    echo "CLASSIFICATION: FEATURE_BUG"
+    echo "Action: Fix implementation code only, do NOT modify qa-checklist.json."
+  fi
+fi
+```
+
+## Pre-Implementation Verification (CRITICAL)
+
+Before writing ANY code, verify the codebase is in a clean state:
+
+```bash
+echo "=== Pre-Implementation Verification ==="
+{{commands.typecheck}}
+{{commands.test}}
+```
+
+**If either fails, STOP and fix existing issues before proceeding.**
+
+## Your Task
+
+**Normal Mode:** Execute ALL implementation steps from plan.md and create the QA checklist.
+
+**Fix Mode:** Fix ONLY the specific issues identified in qa-report.json and summary.md. Do NOT recreate qa-checklist.json.
+
+## Read Inputs
+
+1. Read `{{paths.artifacts}}/$BEAD_ID/plan.md` for implementation steps
+2. Read `{{paths.artifacts}}/$BEAD_ID/features.json` for acceptance criteria
+3. Load any skills listed in plan.md's "Skills Required" table
+
+## Subagent Strategy
+
+Use subagents to preserve your main context window:
+
+- **Parallel subagents** for independent file modifications
+- **Single subagent** for build/test validation (`{{commands.typecheck}}`, `{{commands.test}}`). Never run builds in parallel.
+- **Main context** for orchestration decisions, reviewing results, and writing the QA checklist.
+
+## Execute Implementation
+
+Read the plan and execute each step:
+
+```bash
+cat {{paths.artifacts}}/$BEAD_ID/plan.md
+```
+
+For EACH step in plan.md:
+1. Implement the changes as described
+2. Follow existing codebase conventions
+3. Write clean, well-structured code
+
+Commit after meaningful chunks of work:
+```bash
+git add <list specific files you changed>
+git commit -m "feat($BEAD_ID): <description of changes>"
+```
+
+## Fix Mode Workflow (ONLY IF qa-report.json EXISTS)
+
+If fix mode detected:
+
+1. Read `summary.md` and `qa-report.json` to understand failures
+2. Fix ONLY the specific issues identified
+3. Run `{{commands.typecheck}} && {{commands.test}}`
+4. Commit with `fix($BEAD_ID): Address Phase 3 QA failures`
+5. Update state:
+   ```bash
+   cat {{paths.artifacts}}/$BEAD_ID/state.json | jq '
+     .phase = 2 |
+     .status = "implementation_complete" |
+     .fix_iteration = (.fix_iteration // 0) + 1 |
+     .updated_at = now | todate
+   ' > /tmp/state.json && mv /tmp/state.json {{paths.artifacts}}/$BEAD_ID/state.json
+   ```
+6. Skip to Gate Criteria
+
+---
+
+## Selector Fix Workflow (SELECTOR_MISMATCH ONLY)
+
+When classification is SELECTOR_MISMATCH, read `{{paths.references}}/selector-fix-guide.md` for the step-by-step fix procedure.
+
+---
+
+## Create qa-checklist.json (NORMAL MODE ONLY)
+
+After ALL implementation is complete, create `{{paths.artifacts}}/$BEAD_ID/qa-checklist.json`:
+
+```json
+{
+  "bead_id": "$BEAD_ID",
+  "scenario": "{{#if qa}}{{qa.defaultScenario}}{{else}}default{{/if}}",
+  "created_at": "<ISO timestamp>",
+  "checklist": [
+    {
+      "id": "QA001",
+      "feature_id": "F001",
+      "description": "<what to test>",
+      "actions": [
+        { "type": "navigate", "path": "/some/path" },
+        { "type": "click", "selector": { "kind": "role", "role": "button", "name": "Submit" } },
+        { "type": "assertTextVisible", "text": "Success message" },
+        { "type": "wait", "ms": 1000 }
+      ],
+      "expected_result": "<specific outcome>",
+      "status": "pending"
+    }
+  ]
+}
+```
+
+**Action syntax:** Read `{{paths.references}}/qa-action-syntax.md` for the full action type reference.
+
+**CRITICAL SCHEMA REQUIREMENTS:**
+- Root object MUST have `bead_id`, `created_at`, and `checklist` keys
+- Each checklist item MUST have `id` (format: "QA001"), `actions` array, `expected_result`, `status`
+- The `actions` array MUST contain executable action objects (not shell commands!)
+
+## Validate qa-checklist.json Format (MANDATORY)
+
+```bash
+echo "=== Validating qa-checklist.json format ==="
+jq -e '.checklist | length > 0 and all(.[]; .actions | length > 0)' {{paths.artifacts}}/$BEAD_ID/qa-checklist.json
+```
+
+**If this fails, your qa-checklist.json is WRONG. Fix it before proceeding.**
+
+## Post-Implementation Verification (CRITICAL)
+
+```bash
+echo "=== Post-Implementation Verification ==="
+{{commands.typecheck}}
+{{commands.test}}
+```
+
+**If either fails, fix the issues before proceeding.**
+
+## Commit Changes (Do NOT Push Yet)
+
+```bash
+git status
+git add <list all source files modified during implementation>
+git add {{paths.artifacts}}/$BEAD_ID/qa-checklist.json
+git add {{paths.artifacts}}/$BEAD_ID/state.json
+git add {{paths.artifacts}}/$BEAD_ID/handoff.yaml
+git commit -m "feat($BEAD_ID): Implementation complete
+
+- <summary of changes>
+- Created qa-checklist.json for Phase 3
+
+Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>"
+```
+
+## Update State
+
+```bash
+cat {{paths.artifacts}}/$BEAD_ID/state.json | jq '
+  .phase = 2 |
+  .status = "implementation_complete" |
+  .completed += ["implementation"] |
+  .updated_at = now | todate
+' > /tmp/state.json && mv /tmp/state.json {{paths.artifacts}}/$BEAD_ID/state.json
+```
+
+## Write Handoff
+
+Create `{{paths.artifacts}}/$BEAD_ID/handoff.yaml`:
+
+```yaml
+from_phase: 2
+to_phase: 3
+timestamp: <ISO timestamp>
+completed:
+  - Pre-implementation verification passed
+  - All implementation steps executed
+  - Post-implementation verification passed
+  - QA checklist created with actions
+  - Code committed locally (not pushed)
+files_modified:
+  - <list of changed source files>
+files_created:
+  - qa-checklist.json
+commits:
+  - <commit hash>: <message>
+next_steps:
+  - Start dev servers
+  - Run QA harness with --local flag
+  - Mark checklist items pass/fail
+  - If all pass: push and close bead
+blockers: []
+context: |
+  <Brief summary of what was implemented>
+  Typecheck and tests passing.
+  Ready for QA verification against local servers.
+```
+
+## Gate Criteria
+
+**Normal Mode:**
+- [ ] Pre-implementation typecheck + tests passed
+- [ ] All steps from plan.md executed
+- [ ] Post-implementation typecheck + tests passed
+- [ ] qa-checklist.json exists with `actions` arrays
+- [ ] Changes committed locally (NOT pushed)
+- [ ] state.json updated with `phase: 2` and `status: "implementation_complete"`
+- [ ] handoff.yaml written for Phase 3
+
+**Fix Mode:**
+- [ ] Specific failures from qa-report.json addressed
+- [ ] Post-fix typecheck + tests passed
+- [ ] Fix committed locally (NOT pushed)
+- [ ] state.json updated
+
+## Update Operational Learnings
+
+If you discovered build quirks, testing patterns, or workarounds, **append them to `AGENTS.md`**:
+
+```markdown
+## <Category>
+- [bead-$BEAD_ID] <Concise, actionable learning>
+```
+
+## Safety Rules
+
+- Do NOT run `ralph task close` - that's for Phase 3
+- Do NOT modify features.json (it's immutable)
+- Do NOT skip pre/post verification steps

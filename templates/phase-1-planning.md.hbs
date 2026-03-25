@@ -1,0 +1,161 @@
+# Ralph Wiggum - Phase 1: Planning
+
+**Bead:** $BEAD_ID
+**Purpose:** Create implementation plan based on features
+
+## Get Bearings (ALWAYS DO FIRST)
+
+1. Run: `pwd`
+2. Run: `git status && git log --oneline -5`
+3. Run: `cat {{paths.artifacts}}/$BEAD_ID/state.json`
+4. Run: `cat {{paths.artifacts}}/$BEAD_ID/handoff.yaml`
+5. Run: `ralph task show $BEAD_ID` for full bead context
+6. Read `AGENTS.md` if it exists — it contains operational learnings from prior iterations
+
+**CRITICAL: Don't assume code or features are not implemented.** Always search the codebase thoroughly before proposing new implementations. Use `Grep` and `Glob` to find existing patterns, utilities, and components. Build on what exists — never recreate.
+
+## Your Task
+
+Generate a feature list from the bead requirements, then create a detailed implementation plan.
+
+## Generate features.json (FIRST)
+
+Read the bead requirements and create `{{paths.artifacts}}/$BEAD_ID/features.json`:
+
+```json
+{
+  "bead_id": "$BEAD_ID",
+  "features": [
+    {
+      "id": "F001",
+      "description": "<specific testable feature>",
+      "category": "functional|ui|integration",
+      "acceptance_criteria": ["<criterion 1>", "<criterion 2>"],
+      "passes": false
+    }
+  ],
+  "created_at": "<ISO timestamp>"
+}
+```
+
+Generate 3-5 features based on the bead requirements. Be specific and testable. This file is **IMMUTABLE** after creation — Phase 2 and 3 must not modify it.
+
+Validate: `jq . {{paths.artifacts}}/$BEAD_ID/features.json`
+
+## Read Inputs
+
+1. Read the bead description from `ralph task show $BEAD_ID`
+2. Read `{{paths.artifacts}}/$BEAD_ID/features.json` (the file you just created)
+3. Explore relevant codebase areas to understand existing conventions
+
+## Create plan.md
+
+Create `{{paths.artifacts}}/$BEAD_ID/plan.md`:
+
+```markdown
+# Implementation Plan: $BEAD_ID
+
+## Overview
+<Brief description of what this bead accomplishes>
+
+## Features Summary
+<List features from features.json with IDs>
+
+## Implementation Steps
+
+### Step 1: <Title>
+- **Files to modify:** <list>
+- **Changes:** <description>
+- **Verification:** <how to test this step>
+
+### Step 2: <Title>
+- **Files to modify:** <list>
+- **Changes:** <description>
+- **Verification:** <how to test this step>
+
+... (continue for all steps)
+
+## Test Strategy
+<How Phase 3 will verify the implementation>
+<What seed scenario to use>
+<Key user flows to test>
+
+## Skills Required
+
+| Skill | Purpose |
+|-------|---------|
+| <skill-name> | <why needed> |
+
+## Risks & Mitigations
+<Any potential issues and how to handle them>
+
+## Estimated Complexity
+<Low/Medium/High with justification>
+```
+
+## Update State
+
+Update `{{paths.artifacts}}/$BEAD_ID/state.json`:
+
+```bash
+cat {{paths.artifacts}}/$BEAD_ID/state.json | jq '
+  .phase = 1 |
+  .status = "planning_complete" |
+  .completed += ["planning"] |
+  .updated_at = now | todate
+' > /tmp/state.json && mv /tmp/state.json {{paths.artifacts}}/$BEAD_ID/state.json
+```
+
+## Write Handoff
+
+Create `{{paths.artifacts}}/$BEAD_ID/handoff.yaml`:
+
+```yaml
+from_phase: 1
+to_phase: 2
+timestamp: <ISO timestamp>
+completed:
+  - Analyzed bead requirements
+  - Explored relevant codebase areas
+  - Created implementation plan with steps
+  - Identified required skills
+files_created:
+  - plan.md
+files_to_modify:
+  - <list from plan>
+next_steps:
+  - Run typecheck and tests to verify clean state
+  - Execute Step 1 from plan.md
+  - Continue through all implementation steps
+  - Create qa-checklist.json for Phase 3
+blockers: []
+context: |
+  <2-3 sentence summary of the plan for Phase 2 agent>
+```
+
+## Gate Criteria
+
+Before finishing, verify:
+
+- [ ] features.json exists with 3-5 testable features
+- [ ] plan.md exists with clear "Implementation Steps" section
+- [ ] plan.md has "Test Strategy" section
+- [ ] state.json updated with `phase: 1` and `status: "planning_complete"`
+- [ ] handoff.yaml written for Phase 2
+
+```bash
+# Verify features
+jq '.features | length' {{paths.artifacts}}/$BEAD_ID/features.json
+# Should be 3-5
+
+# Verify state
+cat {{paths.artifacts}}/$BEAD_ID/state.json | jq '.phase, .status'
+# Should output: 1 "planning_complete"
+```
+
+## Safety Rules
+
+- Do NOT write any implementation code
+- Do NOT modify source files
+- Do NOT run `ralph task close` - that's for Phase 3
+- Do NOT run typecheck or tests - that's for Phase 2

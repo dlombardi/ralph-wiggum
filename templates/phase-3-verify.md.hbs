@@ -1,0 +1,200 @@
+# Ralph Wiggum - Phase 3: Verification
+
+**Bead:** $BEAD_ID
+**Purpose:** Run QA verification and close bead if passing
+
+## Get Bearings (ALWAYS DO FIRST)
+
+1. Run: `pwd`
+2. Run: `git status && git log --oneline -5`
+3. Run: `cat {{paths.artifacts}}/$BEAD_ID/state.json`
+4. Run: `cat {{paths.artifacts}}/$BEAD_ID/handoff.yaml`
+
+## Your Task
+
+Verify the implementation by running QA checks against local dev servers.
+
+{{#if qa}}
+## Start Development Environment
+
+**Note:** If invoked via `ralph run`, infrastructure is already running. Skip to "Run QA Harness".
+
+Start the dev servers manually if needed:
+
+```bash
+{{commands.dev}} &
+sleep 10
+```
+
+Verify servers are ready:
+
+```bash
+curl -sf http://localhost:{{ports.api}}{{healthCheck.endpoint}} && echo "API ready"
+curl -sf http://localhost:{{ports.web}} > /dev/null && echo "Web ready"
+```
+
+## Run QA Harness
+
+Execute the QA harness against local servers:
+
+```bash
+ralph qa run \
+  --local \
+  --checklist={{paths.artifacts}}/$BEAD_ID/qa-checklist.json \
+  --bead-id=$BEAD_ID
+```
+
+The harness will:
+1. Seed local DB with the scenario from qa-checklist.json (default: `{{qa.defaultScenario}}`)
+2. Create authenticated test session
+3. Run browser checks from qa-checklist.json
+4. Output results to `{{paths.artifacts}}/$BEAD_ID/qa-report.json`
+{{else}}
+## Run Verification
+
+Since the QA harness is disabled, verify using the test suite:
+
+```bash
+{{commands.typecheck}}
+{{commands.test}}
+```
+{{/if}}
+
+## Read Results
+
+{{#if qa}}
+After the harness completes, read the report:
+
+```bash
+cat {{paths.artifacts}}/$BEAD_ID/qa-report.json | jq '.summary'
+```
+
+## Update Checklist Status
+
+Based on qa-report.json, update `{{paths.artifacts}}/$BEAD_ID/qa-checklist.json`:
+
+**IMPORTANT:** You may ONLY change the `status` field for each item.
+Valid values: `"pending"` → `"passed"` or `"failed"`
+
+**DO NOT modify:** `id`, `description`, `actions`, `expected_result`
+{{else}}
+Check if typecheck and tests passed. If both pass, proceed to completion.
+{{/if}}
+
+## Evaluate Results and Complete
+
+### If ALL checks PASS:
+
+1. **Commit verification artifacts and push:**
+
+```bash
+git add {{paths.artifacts}}/$BEAD_ID/summary.md
+git add {{paths.artifacts}}/$BEAD_ID/state.json
+{{#if qa}}
+git add {{paths.artifacts}}/$BEAD_ID/qa-report.json
+git add {{paths.artifacts}}/$BEAD_ID/qa-checklist.json
+{{/if}}
+git commit -m "verify($BEAD_ID): QA passed - all checks verified
+
+Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>"
+git push
+```
+
+2. Create `{{paths.artifacts}}/$BEAD_ID/summary.md`:
+
+```markdown
+# Bead Summary: $BEAD_ID
+
+## Status: PASSED
+
+## Implementation Summary
+<What was built - from handoff.yaml context>
+
+## QA Results
+- Total checks: <N>
+- Passed: <N>
+- Failed: 0
+
+## Files Modified
+<List from handoff.yaml>
+
+## Commits
+<List from git log for this bead>
+
+## Lessons Learned
+<What surprised you during this bead?>
+<What should future agents know about this area of the codebase?>
+
+## Completed: <ISO timestamp>
+```
+
+3. Update state.json:
+
+```bash
+cat {{paths.artifacts}}/$BEAD_ID/state.json | jq '
+  .phase = 3 |
+  .status = "verified" |
+  .completed += ["verification"] |
+  .updated_at = now | todate
+' > /tmp/state.json && mv /tmp/state.json {{paths.artifacts}}/$BEAD_ID/state.json
+```
+
+4. Tag and close the bead:
+
+```bash
+git tag -a "bead-$BEAD_ID" -m "Bead $BEAD_ID completed — all QA checks passed"
+ralph task close $BEAD_ID --reason="QA passed - all checks verified"
+ralph task sync
+```
+
+### If ANY checks FAIL:
+
+1. Update state.json with failure details:
+
+```bash
+cat {{paths.artifacts}}/$BEAD_ID/state.json | jq '
+  .phase = 3 |
+  .status = "verification_failed" |
+  .blockers += ["QA verification failed - see summary.md"] |
+  .updated_at = now | todate
+' > /tmp/state.json && mv /tmp/state.json {{paths.artifacts}}/$BEAD_ID/state.json
+```
+
+2. Create failure summary in `{{paths.artifacts}}/$BEAD_ID/summary.md`
+
+3. **DO NOT close the bead** - the outer loop will mark it `needs-human`
+
+## Gate Criteria
+
+Before finishing, verify:
+
+{{#if qa}}
+- [ ] QA harness was run with `--local` flag
+- [ ] qa-report.json exists in artifact directory
+- [ ] qa-checklist.json status fields updated
+{{else}}
+- [ ] Typecheck passed
+- [ ] Tests passed
+{{/if}}
+- [ ] summary.md created
+- [ ] state.json updated with `phase: 3`
+- [ ] If passed: `git push`, then close bead and sync
+- [ ] If failed: Blockers documented, bead NOT closed
+
+## Update Operational Learnings
+
+If QA verification revealed testing quirks, selector patterns, or infrastructure behaviors, **append them to `AGENTS.md`**:
+
+```markdown
+## <Category>
+- [bead-$BEAD_ID] <Concise, actionable learning>
+```
+
+## Safety Rules
+
+- Do NOT modify source code in this phase
+{{#if qa}}
+- Do NOT modify qa-checklist.json structure (only status field)
+{{/if}}
+- Do NOT modify features.json
+- Run `ralph task sync` after closing bead
